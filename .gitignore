@@ -1,0 +1,12 @@
+.env
+.venv/
+.venv-1/
+__pycache__/
+*.pyc
+storage/uploads/*
+storage/images/*
+storage/results/*
+storage/history.db
+!storage/uploads/.gitkeep
+!storage/images/.gitkeep
+!storage/results/.gitkeep

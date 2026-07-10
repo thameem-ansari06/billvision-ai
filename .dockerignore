@@ -1,0 +1,10 @@
+.env
+.venv
+.venv-1
+__pycache__
+*.pyc
+.git
+storage/uploads/*
+storage/images/*
+storage/results/*
+storage/history.db

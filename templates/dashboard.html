@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InvoiceAI — Intelligent Extraction</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@300;400;500&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+<!-- PDF.js — separate tag, no code inside! -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root {
+  --bg:#f5f4f0; --surface:#ffffff; --surface2:#f0efe9;
+  --border:#e2e0d8; --border2:#cccab8;
+  --ink:#1a1917; --ink2:#6b6860; --ink3:#9c9a92;
+  --gold:#b8860b; --gold-lt:#f5edd0; --gold-bd:#d4a017;
+  --teal:#0f766e; --teal-lt:#ccfbf1;
+  --red:#b91c1c; --red-lt:#fee2e2;
+  --radius:4px; --radius-lg:8px;
+  --serif:'Instrument Serif',Georgia,serif;
+  --sans:'Geist',system-ui,sans-serif;
+  --mono:'Geist Mono','Courier New',monospace;
+  --shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06);
+  --shadow-md:0 4px 12px rgba(0,0,0,.08),0 2px 4px rgba(0,0,0,.05);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;min-height:100vh;line-height:1.5}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:100;box-shadow:var(--shadow)}
+.logo{display:flex;align-items:baseline;gap:8px}
+.logo-name{font-family:var(--serif);font-size:1.35rem;font-style:italic;color:var(--ink);letter-spacing:-.3px}
+.logo-name span{color:var(--gold)}
+.logo-divider{width:1px;height:16px;background:var(--border2);margin:0 10px;align-self:center}
+.logo-sub{font-size:.7rem;font-family:var(--mono);color:var(--ink3);letter-spacing:1.5px;text-transform:uppercase}
+.status-pill{display:flex;align-items:center;gap:6px;font-size:.72rem;font-family:var(--mono);color:var(--teal);background:var(--teal-lt);padding:4px 10px;border-radius:99px;border:1px solid rgba(15,118,110,.2)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--teal);animation:blink 2s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* LAYOUT */
+.page{max-width:1440px;margin:0 auto;padding:24px 32px 48px}
+
+/* UPLOAD */
+.upload-strip{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);margin-bottom:20px;overflow:hidden}
+.upload-strip-inner{display:flex;align-items:center}
+.upload-zone{flex:1;display:flex;align-items:center;gap:16px;padding:18px 24px;cursor:pointer;border-right:1px solid var(--border);transition:background .15s}
+.upload-zone:hover{background:var(--surface2)}
+.upload-zone.dragover{background:var(--gold-lt);border-color:var(--gold-bd)}
+.upload-icon-wrap{width:40px;height:40px;border:1.5px solid var(--border2);border-radius:var(--radius);display:grid;place-items:center;flex-shrink:0;font-size:1.1rem;background:var(--surface2);transition:all .15s}
+.upload-zone:hover .upload-icon-wrap,.upload-zone.dragover .upload-icon-wrap{border-color:var(--gold-bd);background:var(--gold-lt)}
+.upload-text-wrap{flex:1}
+.upload-title{font-weight:600;font-size:.875rem;color:var(--ink);margin-bottom:2px}
+.upload-sub{font-size:.72rem;font-family:var(--mono);color:var(--ink3)}
+.btn-browse{margin:18px 24px;padding:8px 20px;background:var(--ink);color:#fff;font-family:var(--sans);font-weight:500;font-size:.8rem;border:none;border-radius:var(--radius);cursor:pointer;white-space:nowrap;transition:background .15s}
+.btn-browse:hover{background:#2d2c2a}
+#file-input{display:none}
+
+/* LOADER */
+#loading-bar{display:none;padding:12px 24px;border-top:1px solid var(--border);background:var(--surface2)}
+.stages-row{display:flex;align-items:center;gap:4px;margin-bottom:10px}
+.stage-chip{display:flex;align-items:center;gap:6px;font-size:.68rem;font-family:var(--mono);color:var(--ink3);padding:4px 8px;border-radius:99px;border:1px solid var(--border);background:var(--surface);transition:all .2s;white-space:nowrap}
+.stage-chip.active{color:var(--gold);border-color:var(--gold-bd);background:var(--gold-lt)}
+.stage-chip.done{color:var(--teal);border-color:rgba(15,118,110,.3);background:var(--teal-lt)}
+.stage-num{width:16px;height:16px;border-radius:50%;border:1px solid currentColor;display:grid;place-items:center;font-size:.6rem;flex-shrink:0;position:relative}
+.stage-chip.active .stage-num::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid var(--gold-bd);animation:pulse-ring 1.2s ease-out infinite}
+@keyframes pulse-ring{0%{transform:scale(1);opacity:.7}100%{transform:scale(2);opacity:0}}
+.stage-sep{color:var(--border2);font-size:.7rem;margin:0 2px}
+.progress-rail{height:2px;background:var(--border);border-radius:99px;overflow:hidden}
+.progress-bar{height:100%;width:0%;background:var(--gold-bd);border-radius:99px;transition:width .5s ease}
+.progress-bar.indeterminate{width:100%;animation:slide 1.6s ease-in-out infinite;background:linear-gradient(90deg,transparent,var(--gold-bd),transparent);background-size:200% 100%}
+@keyframes slide{0%{background-position:-200% 0}100%{background-position:200% 0}}
+
+/* GRID */
+.bottom-grid{display:grid;grid-template-columns:1fr 1fr 190px;gap:20px;align-items:start}
+@media(max-width:1100px){.bottom-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){.bottom-grid{grid-template-columns:1fr}}
+
+/* PANEL */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden}
+.panel-header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface2)}
+.panel-title{font-size:.72rem;font-family:var(--mono);font-weight:500;color:var(--ink2);text-transform:uppercase;letter-spacing:1.2px;display:flex;align-items:center;gap:7px}
+.panel-title::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--gold-bd);flex-shrink:0}
+
+/* PREVIEW */
+#preview-panel{display:none;flex-direction:column}
+.zoom-bar{display:flex;align-items:center;gap:6px}
+.file-chip{font-size:.68rem;font-family:var(--mono);color:var(--ink3);background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:3px 10px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.z-btn{width:26px;height:26px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--ink2);font-size:.85rem;cursor:pointer;display:grid;place-items:center;transition:all .15s;line-height:1}
+.z-btn:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+.z-pct{font-family:var(--mono);font-size:.65rem;color:var(--ink3);min-width:34px;text-align:center}
+.preview-viewport{position:relative;overflow:auto;background:#e8e6df;display:flex;align-items:flex-start;justify-content:center;padding:20px;min-height:420px;max-height:580px;cursor:grab}
+.preview-viewport:active{cursor:grabbing}
+.preview-viewport::-webkit-scrollbar{width:5px;height:5px}
+.preview-viewport::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px}
+#preview-canvas{display:block;border-radius:2px;transform-origin:top left;transition:transform .2s;box-shadow:0 4px 24px rgba(0,0,0,.18),0 1px 4px rgba(0,0,0,.12)}
+#preview-img{display:none;max-width:100%;border-radius:2px;transform-origin:top left;transition:transform .2s;box-shadow:0 4px 24px rgba(0,0,0,.18),0 1px 4px rgba(0,0,0,.12)}
+#highlight-overlay{position:absolute;pointer-events:none;top:0;left:0;z-index:10}
+
+/* RESULTS */
+#results-panel-wrap{display:flex;flex-direction:column}
+#empty-state{padding:72px 24px;text-align:center}
+.empty-icon{font-size:2rem;margin-bottom:12px;opacity:.3}
+.empty-label{font-size:.8rem;color:var(--ink3);font-family:var(--mono)}
+.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 18px}
+.tab{font-size:.72rem;font-family:var(--mono);font-weight:500;letter-spacing:.5px;padding:10px 14px;cursor:pointer;color:var(--ink3);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s;text-transform:uppercase}
+.tab:hover{color:var(--ink)}
+.tab.active{color:var(--ink);border-bottom-color:var(--gold-bd)}
+#results-data{display:none;flex-direction:column}
+.errors-bar{display:flex;align-items:flex-start;gap:8px;margin:14px 18px 0;padding:10px 14px;background:var(--red-lt);border:1px solid rgba(185,28,28,.2);border-radius:var(--radius);font-size:.75rem;color:var(--red);font-family:var(--mono)}
+.errors-bar ul{margin:4px 0 0 14px}
+.fields-wrap{padding:16px 18px;overflow-y:auto;max-height:500px}
+.fields-wrap::-webkit-scrollbar{width:4px}
+.fields-wrap::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px}
+.fields-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.field-card{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;background:var(--surface);transition:border-color .15s,box-shadow .15s;animation:fadeUp .3s both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.field-card:hover{border-color:var(--border2);box-shadow:var(--shadow)}
+.field-label{font-size:.62rem;font-family:var(--mono);color:var(--ink3);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+.field-value{font-size:.84rem;font-weight:500;color:var(--ink);word-break:break-word;line-height:1.4}
+.field-value.null{color:var(--border2);font-style:italic;font-weight:400}
+.field-card.key-total{border-color:rgba(184,134,11,.3);background:var(--gold-lt)}
+.field-card.key-total .field-value{color:var(--gold);font-family:var(--serif);font-size:1rem}
+.field-card.key-invoice{border-left:3px solid var(--gold-bd)}
+.field-card.key-company{border-left:3px solid var(--teal)}
+.field-card.key-customer{border-left:3px solid var(--ink2)}
+.field-card.clickable{cursor:pointer}
+.field-card.clickable:hover{border-color:var(--gold-bd);background:var(--gold-lt)}
+.field-card.highlighted{border-color:var(--gold-bd);background:var(--gold-lt);box-shadow:0 0 0 2px rgba(212,160,23,.25)}
+.field-locate-btn{display:none;font-size:.56rem;font-family:var(--mono);padding:1px 6px;border-radius:99px;background:var(--gold-bd);color:#fff;margin-left:6px;vertical-align:middle;letter-spacing:.5px}
+.field-card.clickable:hover .field-locate-btn,.field-card.highlighted .field-locate-btn{display:inline}
+#json-view{display:none;flex-direction:column}
+.json-toolbar{display:flex;justify-content:flex-end;padding:12px 18px 0}
+.btn-copy{font-size:.68rem;font-family:var(--mono);padding:4px 12px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--ink2);cursor:pointer;transition:all .15s}
+.btn-copy:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+#json-block{margin:10px 18px 18px;background:#1c1b19;border-radius:var(--radius);padding:18px;font-family:var(--mono);font-size:.73rem;line-height:1.75;overflow:auto;white-space:pre;max-height:460px;color:#d4cfbe}
+#json-block::-webkit-scrollbar{width:5px;height:5px}
+#json-block::-webkit-scrollbar-thumb{background:#3a3834;border-radius:99px}
+.jk{color:#6eb5c0}.js{color:#c4a84a}.jn{color:#e08c60}.jnu{color:#6b6860;font-style:italic}.jb{color:#b88fcc}
+.stats-bar{display:flex;align-items:center;gap:20px;padding:10px 18px;border-top:1px solid var(--border);background:var(--surface2)}
+.stat{display:flex;align-items:center;gap:6px;font-size:.68rem;font-family:var(--mono);color:var(--ink3)}
+.stat-badge{padding:2px 7px;border-radius:99px;font-weight:500;font-size:.65rem}
+.stat-badge.ok{background:var(--teal-lt);color:var(--teal)}
+.stat-badge.warn{background:var(--gold-lt);color:var(--gold)}
+.stat-badge.err{background:var(--red-lt);color:var(--red)}
+
+/* HISTORY */
+#history-panel{position:sticky;top:76px}
+.history-list{display:flex;flex-direction:column;gap:8px;padding:12px;max-height:calc(100vh - 140px);overflow-y:auto;overflow-x:hidden}
+.history-list::-webkit-scrollbar{width:4px}
+.history-list::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px}
+.history-empty{padding:20px 12px;text-align:center;font-size:.68rem;font-family:var(--mono);color:var(--ink3);line-height:1.6}
+.hist-item{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .1s;background:var(--surface);animation:fadeUp .3s both;position:relative}
+.hist-item:hover{border-color:var(--gold-bd);box-shadow:var(--shadow-md);transform:translateY(-1px)}
+.hist-item.active{border-color:var(--gold-bd);box-shadow:0 0 0 2px var(--gold-lt),var(--shadow)}
+.hist-item.active::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--gold-bd);z-index:1}
+.hist-thumb{width:100%;height:110px;object-fit:cover;display:block;background:var(--surface2)}
+.hist-thumb-placeholder{width:100%;height:110px;display:flex;align-items:center;justify-content:center;font-size:2rem;background:var(--surface2);color:var(--ink3)}
+.hist-info{padding:7px 8px 8px;border-top:1px solid var(--border)}
+.hist-name{font-size:.62rem;font-family:var(--mono);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
+.hist-meta{display:flex;align-items:center;justify-content:space-between}
+.hist-time{font-size:.58rem;font-family:var(--mono);color:var(--ink3)}
+.hist-badge{font-size:.55rem;font-family:var(--mono);padding:1px 5px;border-radius:99px;background:var(--teal-lt);color:var(--teal);border:1px solid rgba(15,118,110,.2)}
+.hist-badge.err{background:var(--red-lt);color:var(--red);border-color:rgba(185,28,28,.2)}
+.hist-count{font-size:.6rem;font-family:var(--mono);color:var(--ink3);padding:4px 12px 8px;border-top:1px solid var(--border);text-align:center}
+.hist-del-btn{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:.7rem;border:none;cursor:pointer;display:none;align-items:center;justify-content:center;line-height:1;padding:0;z-index:2}
+.hist-item:hover .hist-del-btn{display:flex}
+.hist-del-btn:hover{background:var(--red)}
+
+/* TOAST */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(60px);background:var(--ink);color:#f5f4f0;font-family:var(--mono);font-size:.75rem;padding:8px 20px;border-radius:99px;pointer-events:none;transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:999;white-space:nowrap}
+#toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-name">Invoice<span>AI</span></div>
+    <div class="logo-divider"></div>
+    <div class="logo-sub">Extraction Studio</div>
+  </div>
+  <div class="status-pill"><div class="status-dot"></div>Engine Ready</div>
+</header>
+
+<div class="page">
+  <div class="upload-strip">
+    <div class="upload-strip-inner">
+      <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon-wrap">📄</div>
+        <div class="upload-text-wrap">
+          <div class="upload-title">Upload Invoice Document</div>
+          <div class="upload-sub">Drag & drop or click to browse · PDF · JPG · PNG · up to 10 MB</div>
+        </div>
+        <input type="file" id="file-input" accept=".pdf,.jpg,.jpeg,.png">
+      </div>
+      <button class="btn-browse" onclick="document.getElementById('file-input').click()">Browse File</button>
+    </div>
+    <div id="loading-bar">
+      <div class="stages-row">
+        <div class="stage-chip" id="st0"><div class="stage-num">1</div>Upload</div>
+        <span class="stage-sep">›</span>
+        <div class="stage-chip" id="st1"><div class="stage-num">2</div>OCR</div>
+        <span class="stage-sep">›</span>
+        <div class="stage-chip" id="st2"><div class="stage-num">3</div>Clean</div>
+        <span class="stage-sep">›</span>
+        <div class="stage-chip" id="st3"><div class="stage-num">4</div>Extract</div>
+        <span class="stage-sep">›</span>
+        <div class="stage-chip" id="st4"><div class="stage-num">5</div>Validate</div>
+      </div>
+      <div class="progress-rail"><div class="progress-bar indeterminate" id="progress-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="bottom-grid">
+    <!-- PREVIEW -->
+    <div class="panel" id="preview-panel" style="display:flex">
+      <div class="panel-header">
+        <div class="panel-title">Invoice Preview</div>
+        <div class="zoom-bar">
+          <div class="file-chip" id="preview-filename">—</div>
+          <button class="z-btn" onclick="zoomOut()">−</button>
+          <span class="z-pct" id="zoom-pct">100%</span>
+          <button class="z-btn" onclick="zoomIn()">+</button>
+          <button class="z-btn" onclick="zoomReset()" style="font-size:.5rem">FIT</button>
+        </div>
+      </div>
+      <div class="preview-viewport" id="preview-viewport">
+        <canvas id="highlight-overlay"></canvas>
+        <canvas id="preview-canvas" style="display:none"></canvas>
+        <img id="preview-img" src="" alt="preview">
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="panel" id="results-panel-wrap">
+      <div class="panel-header"><div class="panel-title">Extracted Data</div></div>
+      <div id="empty-state">
+        <div class="empty-icon">⬡</div>
+        <div class="empty-label">Upload an invoice to begin extraction</div>
+      </div>
+      <div id="results-data">
+        <div class="tabs">
+          <div class="tab active" id="tab-f-btn" onclick="switchTab('fields')">Fields</div>
+          <div class="tab" id="tab-j-btn" onclick="switchTab('json')">Raw JSON</div>
+        </div>
+        <div id="errors-bar" style="display:none"></div>
+        <div id="fields-view">
+          <div class="fields-wrap"><div class="fields-grid" id="fields-grid"></div></div>
+        </div>
+        <div id="json-view">
+          <div class="json-toolbar"><button class="btn-copy" onclick="copyJSON()">Copy JSON</button></div>
+          <div id="json-block"></div>
+        </div>
+        <div class="stats-bar" id="stats-bar"></div>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="panel" id="history-panel">
+      <div class="panel-header"><div class="panel-title">History</div></div>
+      <div id="history-empty" class="history-empty">No uploads yet.<br>Your invoices will appear here.</div>
+      <div id="history-count" class="hist-count" style="display:none"></div>
+      <div class="history-list" id="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// ALL JS — clean, no duplicates
+// ═══════════════════════════════════════════════════════
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+window.addEventListener('DOMContentLoaded', loadHistory);
+
+// ── DRAG & DROP ────────────────────────────────
+const dropZone  = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+// ── ZOOM ───────────────────────────────────────
+let zoom = 1.0;
+const STEP = 0.2, MIN = 0.3, MAX = 3.0;
+
+function applyZoom() {
+  document.getElementById('zoom-pct').textContent = Math.round(zoom * 100) + '%';
+  const c = document.getElementById('preview-canvas');
+  const i = document.getElementById('preview-img');
+  const el = c.style.display !== 'none' ? c : i;
+  el.style.transform = `scale(${zoom})`;
+  redrawHighlightsAfterZoom();
+}
+function zoomIn()    { zoom = Math.min(MAX, +(zoom + STEP).toFixed(1)); applyZoom(); }
+function zoomOut()   { zoom = Math.max(MIN, +(zoom - STEP).toFixed(1)); applyZoom(); }
+function zoomReset() { zoom = 1.0; applyZoom(); }
+document.getElementById('preview-viewport').addEventListener('wheel', e => {
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.deltaY < 0 ? zoomIn() : zoomOut(); }
+}, { passive: false });
+
+// ── PREVIEW ────────────────────────────────────
+async function showPreview(file) {
+  document.getElementById('preview-panel').style.display = 'flex';
+  document.getElementById('preview-filename').textContent = file.name;
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (isPdf) {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const page = await pdf.getPage(1);
+    const vp = page.getViewport({ scale: 1.8 });
+    const canvas = document.getElementById('preview-canvas');
+    canvas.width = vp.width; canvas.height = vp.height;
+    canvas.style.display = 'block';
+    document.getElementById('preview-img').style.display = 'none';
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  } else {
+    const img = document.getElementById('preview-img');
+    document.getElementById('preview-canvas').style.display = 'none';
+    img.style.display = 'block';
+    img.src = URL.createObjectURL(file);
+  }
+  zoom = 1.0; applyZoom();
+}
+
+// ── LOADER ─────────────────────────────────────
+const TIMINGS = [0, 700, 1600, 2800, 0];
+let stTimer = null;
+
+function startLoader() {
+  document.getElementById('loading-bar').style.display = 'block';
+  document.getElementById('progress-bar').classList.add('indeterminate');
+  for (let i = 0; i < 5; i++) {
+    const s = document.getElementById('st' + i);
+    s.className = 'stage-chip';
+    s.querySelector('.stage-num').textContent = i + 1;
+  }
+  let cur = 0;
+  function activate(idx) {
+    if (idx > 0) { const p = document.getElementById('st'+(idx-1)); p.className='stage-chip done'; p.querySelector('.stage-num').textContent='✓'; }
+    if (idx < 5) document.getElementById('st'+idx).className='stage-chip active';
+  }
+  activate(0);
+  function advance() { cur++; if (cur < 4) { activate(cur); stTimer = setTimeout(advance, TIMINGS[cur]); } else activate(4); }
+  stTimer = setTimeout(advance, 300);
+}
+
+function stopLoader() {
+  clearTimeout(stTimer);
+  for (let i = 0; i < 5; i++) { const s = document.getElementById('st'+i); s.className='stage-chip done'; s.querySelector('.stage-num').textContent='✓'; }
+  document.getElementById('progress-bar').classList.remove('indeterminate');
+  document.getElementById('progress-bar').style.width = '100%';
+  setTimeout(() => { document.getElementById('loading-bar').style.display='none'; document.getElementById('progress-bar').style.width='0%'; }, 600);
+}
+
+// ── UPLOAD HANDLER ─────────────────────────────
+let lastJSON = {};
+
+async function handleFile(file) {
+  await showPreview(file);
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('results-data').style.display = 'none';
+  clearHighlights();
+  startLoader();
+
+  const fd = new FormData();
+  fd.append('file', file);
+
+  fetch('/upload', { method: 'POST', body: fd })
+    .then(r => r.json())
+    .then(data => {
+      lastJSON = data;
+      stopLoader();
+      setWordBoxes(data._word_boxes || []);
+      setTimeout(async () => { renderResults(data); await loadHistory(); }, 150);
+    })
+    .catch(err => {
+      clearTimeout(stTimer);
+      document.getElementById('loading-bar').style.display = 'none';
+      showToast('Upload failed: ' + err.message);
+      document.getElementById('empty-state').style.display = 'block';
+    });
+}
+
+// ── HISTORY ────────────────────────────────────
+let activeHistId = null;
+
+async function loadHistory() {
+  try {
+    const res = await fetch('/history');
+    const items = await res.json();
+    renderHistoryList(items);
+  } catch(e) { console.error('History load failed:', e); }
+}
+
+function formatTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts.replace(' ', 'T'));
+  const today = new Date();
+  if (d.toDateString() === today.toDateString())
+    return d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  return d.toLocaleDateString([], { month:'short', day:'numeric' }) + ' ' +
+         d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+
+function renderHistoryList(items) {
+  const list  = document.getElementById('history-list');
+  const empty = document.getElementById('history-empty');
+  const count = document.getElementById('history-count');
+  if (!items || !items.length) {
+    empty.style.display = 'block'; count.style.display = 'none'; list.innerHTML = ''; return;
+  }
+  empty.style.display = 'none'; count.style.display = 'block';
+  count.textContent = items.length + ' document' + (items.length !== 1 ? 's' : '');
+  list.innerHTML = '';
+  items.forEach((item, idx) => {
+    const isActive = item.id === activeHistId;
+    const div = document.createElement('div');
+    div.className = 'hist-item' + (isActive ? ' active' : '');
+    div.style.animationDelay = (idx * 35) + 'ms';
+    div.dataset.id = item.id;
+    const hasThumb = item.thumbnail && item.thumbnail.startsWith('data:');
+    div.innerHTML = `
+      ${hasThumb ? `<img class="hist-thumb" src="${item.thumbnail}" alt="">` : '<div class="hist-thumb-placeholder">📄</div>'}
+      <div class="hist-info">
+        <div class="hist-name" title="${item.filename}">${item.filename}</div>
+        <div class="hist-meta">
+          <span class="hist-time">${formatTime(item.uploaded_at)}</span>
+          <span class="hist-badge ${item.error_count?'err':''}">${item.error_count ? item.error_count+' err' : item.filled_count+'/'+item.field_count}</span>
+        </div>
+      </div>
+      <button class="hist-del-btn" onclick="deleteHistItem(event,${item.id})">×</button>`;
+    div.addEventListener('click', () => loadFromHistory(item.id));
+    list.appendChild(div);
+  });
+}
+
+async function loadFromHistory(id) {
+  activeHistId = id;
+  document.querySelectorAll('.hist-item').forEach(el =>
+    el.classList.toggle('active', parseInt(el.dataset.id) === id));
+  try {
+    const res  = await fetch('/history/' + id);
+    const item = await res.json();
+    lastJSON = item.result;
+    setWordBoxes(item.result._word_boxes || []);
+    clearHighlights();
+    renderResults(item.result);
+
+    document.getElementById('preview-panel').style.display = 'flex';
+    document.getElementById('preview-filename').textContent = item.filename;
+    const imgUrl = '/history/' + id + '/image';
+    const isPdf  = item.filename.toLowerCase().endsWith('.pdf');
+
+    if (isPdf) {
+      const buf = await (await fetch(imgUrl)).arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const page = await pdf.getPage(1);
+      const vp = page.getViewport({ scale: 1.8 });
+      const canvas = document.getElementById('preview-canvas');
+      canvas.width = vp.width; canvas.height = vp.height;
+      canvas.style.display = 'block';
+      document.getElementById('preview-img').style.display = 'none';
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    } else {
+      const img = document.getElementById('preview-img');
+      document.getElementById('preview-canvas').style.display = 'none';
+      img.style.display = 'block';
+      img.src = imgUrl;
+    }
+    zoom = 1.0; applyZoom();
+    showToast('Loaded: ' + item.filename);
+  } catch(e) { showToast('Failed to load record'); console.error(e); }
+}
+
+async function deleteHistItem(e, id) {
+  e.stopPropagation();
+  await fetch('/history/' + id, { method: 'DELETE' });
+  if (activeHistId === id) { activeHistId = null; clearHighlights(); }
+  await loadHistory();
+  showToast('Removed from history');
+}
+
+// ── RENDER RESULTS ─────────────────────────────
+const SKIP = new Set(['validation_errors', '_word_boxes']);
+const KEY_CLASS = { total_amount:'key-total', invoice_number:'key-invoice', company_name:'key-company', customer_name:'key-customer' };
+const KEY_ICONS = { invoice_number:'#', invoice_date:'⌗', company_name:'⊕', customer_name:'◎', total_amount:'$', gstin:'⊞', pan:'⊟', taxable_value:'∑', cgst_amount:'∂', sgst_amount:'∂', igst_amount:'∂', billing_period:'⊡', username:'⊠', reference_number:'⊢', description:'⊣' };
+
+function renderResults(data) {
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('results-data').style.display = 'flex';
+  const errs = data.validation_errors || [];
+  const eb = document.getElementById('errors-bar');
+  if (errs.length) { eb.style.display='flex'; eb.innerHTML=`<span>⚠</span><div>Validation issues:<ul>${errs.map(e=>`<li>${e}</li>`).join('')}</ul></div>`; eb.className='errors-bar'; }
+  else eb.style.display = 'none';
+
+  const grid = document.getElementById('fields-grid');
+  grid.innerHTML = '';
+  let filled = 0, total = 0;
+  Object.entries(data).forEach(([k, v], idx) => {
+    if (SKIP.has(k)) return;
+    total++;
+    const isNull = v === null || v === undefined || v === '' || v === 'null';
+    if (!isNull) filled++;
+    const card = document.createElement('div');
+    card.className = 'field-card ' + (KEY_CLASS[k]||'') + (isNull ? '' : ' clickable');
+    card.style.animationDelay = (idx * 30) + 'ms';
+    card.innerHTML = `<div class="field-label">${KEY_ICONS[k]||'·'} ${k.replace(/_/g,' ')}<span class="field-locate-btn">LOCATE</span></div><div class="field-value ${isNull?'null':''}">${isNull?'—':String(v)}</div>`;
+    if (!isNull) card.addEventListener('click', () => highlightField(card, v, k));
+    grid.appendChild(card);
+  });
+
+  document.getElementById('json-block').innerHTML = syntaxHL(JSON.stringify(data, null, 2));
+  const pct = total ? Math.round(filled/total*100) : 0;
+  const cls = pct >= 90 ? 'ok' : pct >= 70 ? 'warn' : 'err';
+  document.getElementById('stats-bar').innerHTML = `
+    <div class="stat"><span class="stat-badge ok">${filled}/${total}</span> fields extracted</div>
+    <div class="stat"><span class="stat-badge ${cls}">${pct}%</span> completeness</div>
+    <div class="stat"><span class="stat-badge ${errs.length?'err':'ok'}">${errs.length?errs.length+' error(s)':'Validated'}</span></div>`;
+}
+
+function switchTab(t) {
+  clearHighlights();
+  document.getElementById('fields-view').style.display = t==='fields' ? 'block' : 'none';
+  document.getElementById('json-view').style.display   = t==='json'   ? 'flex'  : 'none';
+  document.getElementById('tab-f-btn').className = 'tab'+(t==='fields'?' active':'');
+  document.getElementById('tab-j-btn').className = 'tab'+(t==='json'  ?' active':'');
+}
+
+function syntaxHL(json) {
+  return json.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, m => {
+      let c='jn';
+      if(/^"/.test(m)) c=/:$/.test(m)?'jk':'js';
+      else if(/null/.test(m)) c='jnu';
+      else if(/true|false/.test(m)) c='jb';
+      return `<span class="${c}">${m}</span>`;
+    });
+}
+
+function copyJSON() {
+  navigator.clipboard.writeText(JSON.stringify(lastJSON,null,2)).then(()=>showToast('Copied to clipboard'));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2000);
+}
+
+// ── FIELD HIGHLIGHT SYSTEM ─────────────────────
+let wordBoxes = [];
+let lastHighlightBoxes = [];
+
+function setWordBoxes(boxes) { wordBoxes = boxes || []; }
+
+// strip punctuation, lowercase
+const clean = s => String(s).replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
+
+// ── Build reading-order lines (Y tolerance 8px) ─
+function buildLines(boxes) {
+  const lines = [];
+  boxes.forEach(b => {
+    const l = lines.find(l => Math.abs(l.y - b.y) <= 8);
+    if (l) l.boxes.push(b);
+    else lines.push({ y: b.y, boxes: [b] });
+  });
+  lines.forEach(l => l.boxes.sort((a,b) => a.x - b.x));
+  lines.sort((a,b) => a.y - b.y);
+  return lines;
+}
+
+// ── Find ONE box by exact/partial token match ────
+function findOneBox(token, sorted) {
+  const ct = clean(token);
+  if (ct.length < 2) return null;
+  // exact first
+  let b = sorted.find(b => clean(b.text) === ct);
+  if (b) return b;
+  // contains (handles OCR noise like parentheses)
+  b = sorted.find(b => clean(b.text).includes(ct) || (ct.length >= 5 && ct.includes(clean(b.text))));
+  return b || null;
+}
+
+// ── Find consecutive tokens on SAME line ─────────
+function findSameLine(tokens, lines) {
+  const ct = tokens.map(clean);
+  for (const line of lines) {
+    const lb = line.boxes;
+    for (let i = 0; i <= lb.length - 1; i++) {
+      if (!ct[0] || (!clean(lb[i].text).includes(ct[0]) && ct[0] !== clean(lb[i].text))) continue;
+      const cands = [lb[i]];
+      let ti = 1, bi = i+1, skips = 0;
+      while (ti < ct.length && bi < lb.length && skips <= 1) {
+        const bc = clean(lb[bi].text);
+        if (bc === ct[ti] || bc.includes(ct[ti]) || ct[ti].includes(bc)) {
+          cands.push(lb[bi]); ti++; skips = 0;
+        } else skips++;
+        bi++;
+      }
+      if (ti === ct.length) return cands;
+    }
+  }
+  return [];
+}
+
+// ── Collect all boxes on a given line (by Y) ─────
+function collectLine(anchorBox, lines, maxX) {
+  const line = lines.find(l => Math.abs(l.y - anchorBox.y) <= 8);
+  if (!line) return [anchorBox];
+  const filtered = maxX ? line.boxes.filter(b => b.x <= maxX) : line.boxes;
+  return filtered.length ? filtered : [anchorBox];
+}
+
+// ── STRATEGY: by field KEY (most reliable) ───────
+// fieldKey: the JSON key name e.g. "address", "customer_name"
+function findBoxesByFieldKey(fieldKey, value, lines, sorted) {
+  const tokens = String(value).trim().split(/\s+/).filter(t => t.length > 0);
+  if (!tokens.length) return [];
+
+  const imgW = sorted.length ? (sorted[0].img_w || 1809) : 1809;
+
+  // ── ADDRESSES ─────────────────────────────────
+  // Strategy: find first street-address token, collect its WHOLE line (left col only)
+  if (fieldKey.includes('address')) {
+    // Find a strong anchor: number+word like "64," "21," or long word like "Waghle"
+    const streetAnchor = tokens.find(t =>
+      /^\d+[,.]?$/.test(t) ||                     // house number
+      /^[A-Za-z]{5,}/.test(t) && !/^(?:road|street|plot|no|tel|web|phone)/i.test(t)
+    ) || tokens.find(t => clean(t).length >= 4);
+
+    if (!streetAnchor) return findSameLine(tokens.slice(0,3), lines);
+
+    const anchorBox = findOneBox(streetAnchor, sorted);
+    if (!anchorBox) return findSameLine(tokens.slice(0,3), lines);
+
+    // Collect boxes: same line, strictly left 45% of image
+    const colLimit = imgW * 0.45;
+    // Exclude noise labels
+    const noise = /^(?:tel|web|phone|fax|email|mobile|www|:)$/i;
+    const line = lines.find(l => Math.abs(l.y - anchorBox.y) <= 8);
+    if (!line) return [anchorBox];
+    const result = line.boxes.filter(b => b.x < colLimit && !noise.test(b.text.trim()));
+    return result.length ? result : [anchorBox];
+  }
+
+  // ── DESCRIPTION / PRODUCT LIST ─────────────────
+  // Strategy: find first product word line, return product name boxes only
+  if (fieldKey.includes('description')) {
+    // First token that's a product word (not a number/code)
+    const prodToken = tokens.find(t =>
+      /^[A-Za-z]{3,}/.test(t) &&
+      !/^\d+$/.test(t) &&
+      !/^(?:kit|and|the|for|with|of)$/i.test(t)
+    );
+    if (!prodToken) return findSameLine(tokens.slice(0,3), lines);
+
+    const anchorBox = findOneBox(prodToken, sorted);
+    if (!anchorBox) return findSameLine(tokens.slice(0,3), lines);
+
+    // Return left 55% of that line (product names, not HSN/qty/amounts)
+    const colLimit = imgW * 0.55;
+    const line = lines.find(l => Math.abs(l.y - anchorBox.y) <= 8);
+    if (!line) return [anchorBox];
+    const result = line.boxes.filter(b => b.x < colLimit && clean(b.text).length >= 2);
+    return result.length ? result : [anchorBox];
+  }
+
+  // ── NAMES (customer, company) ──────────────────
+  // Strategy: same-line match (most accurate for names)
+  if (fieldKey.includes('name')) {
+    const sl = findSameLine(tokens, lines);
+    if (sl.length) return sl;
+    // fallback: find first significant token
+    const sig = tokens.find(t => clean(t).length >= 4);
+    if (sig) { const b = findOneBox(sig, sorted); return b ? [b] : []; }
+    return [];
+  }
+
+  // ── DATES ──────────────────────────────────────
+  if (fieldKey.includes('date') || fieldKey.includes('period')) {
+    const sl = findSameLine(tokens, lines);
+    if (sl.length) return sl;
+    const sig = tokens.find(t => clean(t).length >= 4);
+    return sig ? (findOneBox(sig, sorted) ? [findOneBox(sig, sorted)] : []) : [];
+  }
+
+  // ── CODES / IDs (invoice_number, gstin, pan, reference) ─
+  if (fieldKey.match(/number|gstin|pan|reference|subscriber|username/)) {
+    // Single token: exact match
+    if (tokens.length === 1) {
+      const b = findOneBox(tokens[0], sorted);
+      return b ? [b] : [];
+    }
+    // Multi-token: same-line first, then longest token
+    const sl = findSameLine(tokens, lines);
+    if (sl.length) return sl;
+    const longest = [...tokens].sort((a,b) => b.length - a.length)[0];
+    const b = findOneBox(longest, sorted);
+    return b ? [b] : [];
+  }
+
+  // ── AMOUNTS (total, taxable, cgst, sgst, igst) ─
+  if (fieldKey.match(/amount|total|value|rate/)) {
+    // Find exact numeric box
+    const b = findOneBox(String(value).trim(), sorted);
+    return b ? [b] : [];
+  }
+
+  // ── DEFAULT: same-line → longest token ─────────
+  const sl = findSameLine(tokens, lines);
+  if (sl.length) return sl;
+  const longest = [...tokens].sort((a,b) => b.length - a.length)[0];
+  const b = findOneBox(longest, sorted);
+  return b ? [b] : [];
+}
+
+// ── MAIN ────────────────────────────────────────
+// fieldKey passed from card click
+function findBoxesForValue(value, fieldKey) {
+  if (!value || !wordBoxes.length) return [];
+  const str = String(value).trim();
+  if (!str || str === '—') return [];
+  const lines  = buildLines(wordBoxes);
+  const sorted = lines.flatMap(l => l.boxes);
+  const key    = (fieldKey || '').toLowerCase();
+  return findBoxesByFieldKey(key, str, lines, sorted);
+}
+
+function getActiveEl() {
+  const c = document.getElementById('preview-canvas');
+  const i = document.getElementById('preview-img');
+  return c.style.display !== 'none' ? c : i;
+}
+
+function drawHighlights(boxes) {
+  if (!boxes.length) return;
+
+  const viewport = document.getElementById('preview-viewport');
+  const overlay  = document.getElementById('highlight-overlay');
+  const activeEl = getActiveEl();
+  const refBox   = boxes[0];
+
+  // ── Step 1: set canvas resolution = OCR image size ──
+  overlay.width  = refBox.img_w;
+  overlay.height = refBox.img_h;
+
+  // ── Step 2: position overlay exactly over the image ──
+  // activeEl.offsetTop/Left = position within preview-viewport (includes padding)
+  // We use the same transform-origin (top left) and scale as the image
+  overlay.style.position       = 'absolute';
+  overlay.style.top            = activeEl.offsetTop  + 'px';
+  overlay.style.left           = activeEl.offsetLeft + 'px';
+  overlay.style.width          = activeEl.offsetWidth  + 'px';
+  overlay.style.height         = activeEl.offsetHeight + 'px';
+  overlay.style.transformOrigin = 'top left';   // KEY FIX: was 'top center'
+  overlay.style.transform       = `scale(${zoom})`;
+  overlay.style.pointerEvents   = 'none';
+  overlay.style.zIndex          = '10';
+
+  // ── Step 3: draw in OCR pixel space (1:1, no scaling) ──
+  const ctx = overlay.getContext('2d');
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+  boxes.forEach(box => {
+    ctx.fillStyle   = 'rgba(255, 213, 0, 0.42)';
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeStyle = 'rgba(180, 130, 0, 0.90)';
+    ctx.lineWidth   = 2.5;
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+  });
+
+  // ── Step 4: scroll to highlight (zoom-aware) ──
+  const scaleY  = activeEl.offsetHeight / refBox.img_h;
+  const scrollY = boxes[0].y * scaleY * zoom;
+  viewport.scrollTo({ top: Math.max(0, scrollY - 100), behavior: 'smooth' });
+}
+
+function redrawHighlightsAfterZoom() {
+  if (lastHighlightBoxes.length) drawHighlights(lastHighlightBoxes);
+}
+
+function clearHighlights() {
+  const overlay = document.getElementById('highlight-overlay');
+  if (overlay) {
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    overlay.style.width = '0'; overlay.style.height = '0';
+  }
+  lastHighlightBoxes = [];
+  document.querySelectorAll('.field-card.highlighted').forEach(el => el.classList.remove('highlighted'));
+}
+
+function highlightField(card, value, fieldKey) {
+  clearHighlights();
+  card.classList.add('highlighted');
+  const boxes = findBoxesForValue(value, fieldKey);
+  if (boxes.length) { lastHighlightBoxes = boxes; drawHighlights(boxes); }
+  else showToast('Location not found in image');
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+flask
+flask-cors
+opencv-python-headless
+pytesseract
+pdf2image
+Pillow
+numpy
+groq
+python-dotenv
+gunicorn
